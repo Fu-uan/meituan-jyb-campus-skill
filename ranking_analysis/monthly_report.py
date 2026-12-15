@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """把逐日榜单原始档整理成 30 天宽表、上榜汇总和校区×榜单月度汇总。
 
-只导出 Excel，不生成 CSV；全指标总表由 dashboard/export_metrics_excel.py 调用
-build_rows / build_board_summary 把榜单 Sheet 并入同一本工作簿。
+只导出 Excel，不生成 CSV；dashboard/export_metrics_excel.py 调用
+build_rows / build_board_summary 生成独立的「各校区榜单分析_<起>_<止>.xlsx」（含 3 个子 Sheet）。
 """
 import json
 import os
