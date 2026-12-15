@@ -13,7 +13,9 @@ config.json
 ranking_analysis/shops.json
 
 # 原始抓取数据 / 官方导出 / 报表产物
+*/reports/
 ranking_analysis/reports/
+tuiguangtong/shop_mapping.json
 data/exports/*
 !data/exports/.gitkeep
 data/raw/*

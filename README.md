@@ -5,7 +5,16 @@
 - **数据获取**：复用 Edge 登录态，按店抓取经营参谋「榜单分析」30 天逐日排名与「评价统计」逐日真实新增好评，低频请求、断点续跑。
 - **数据汇总**：合并经营宝官方导出的经营评分、交易、新老客、星级、评价等报表，输出一份 `dashboard_data.json`。
 - **可视化看板**：把 JSON 注入单文件模板，生成**离线可用、数据内嵌**的 HTML 看板（按周/按月看波动、筛选联动、明细排序、CSV 导出、校区档案抽屉）。
-- **Excel 报表**：**全部只出 `.xlsx`（不生成 CSV，不含「说明」表）**，拆分为 **7 个独立经营单表**（`经营总览` / `经营评分门店详细数据` / `评价数据` / `星级排名数据` / `星级变化数据` / `门店交易数据` / `交易分析-分新老客数据`，各自独立文件、无子 Sheet）+ **1 个榜单分析工作簿** `各校区榜单分析_<起>_<止>.xlsx`（含 `各校区榜单分析` / `上榜汇总` / `月度校区榜单汇总` 3 个子 Sheet），总计 8 个 Excel 文件，约 5 秒导出。
+- **Excel 报表**：输出以下 8 个独立 `.xlsx` 文件，约 5~13 秒导出：
+  - `经营总览_<起>_<止>.xlsx`
+  - `经营评分门店详细数据_<起>_<止>.xlsx`
+  - `评价数据_<起>_<止>.xlsx`
+  - `星级排名数据_<起>_<止>.xlsx`
+  - `星级变化数据_<起>_<止>.xlsx`
+  - `门店交易数据_<起>_<止>.xlsx`
+  - `交易分析-分新老客数据_<起>_<止>.xlsx`
+  - `各校区榜单分析_<起>_<止>.xlsx`（含 `各校区榜单分析` / `上榜汇总` / `月度校区榜单汇总` 3 个子表）
+- **内置开源采集模块**：已完整融合 [`Meituan-Business-Management-Assistant-for-Automation`](https://github.com/morisakana6-lang/Meituan-Business-Management-Assistant-for-Automation) 的 9 大经营宝实时采集客户端（交易分析、星级评分、评论统计、门店评论、简版看板、客流分析、在线咨询、全站推广、推广通），克隆本仓库即可直接使用。
 
 ---
 
@@ -13,9 +22,20 @@
 
 ```text
 meituan-jyb-campus-dashboard/
-├─ common/                      # 登录与凭证辅助（来自上游开源项目的本地化版本）
+├─ common/                      # 登录、凭证与通用样式
 │  ├─ credentials.py            # 首次登录 / 登录态刷新（Edge 弹窗）
-│  └─ fetch_mtgsig.py           # 用已有登录态补抓 mtgsig
+│  ├─ fetch_mtgsig.py           # 用已有登录态补抓 mtgsig
+│  └─ excel_styles.py           # Excel 公共样式
+├─ trade_analysis/              # 交易分析实时采集客户端（/mda/v5/trade）
+├─ star_rating/                 # 星级评分实时采集客户端（starInfoRealtime）
+├─ review_statistics/           # 评价统计实时采集客户端（reviewAnalysisV2）
+├─ shop_review/                 # 门店评论明细采集客户端
+├─ simple_board/                # 简版看板采集客户端
+├─ customer_flow/               # 客流分析采集客户端
+├─ online_consultation/         # 在线咨询采集客户端
+├─ quantianzhan/                # 全站推广采集客户端
+├─ tuiguangtong/                # 推广通采集客户端
+├─ summary_report_generator.py  # 多板块汇总报表生成器
 ├─ ranking_analysis/            # 经营参谋榜单 / 星级 / 评价等扩展模块
 │  ├─ client.py                 # 浏览器上下文调用 /gateway/adviser/data（新鲜 mtgsig）
 │  ├─ all_shops.py              # 多店榜单宽表构建、门店解析、字段映射
@@ -131,9 +151,16 @@ python dashboard\build_dashboard_data.py
 python dashboard\render_dashboard.py
 # → output\校区经营看板.html
 
-# 导出 8 个 Excel 文件（7 个独立经营单表 + 1 个含 3 子表的榜单分析工作簿；不生成 CSV，不含说明表，约 5 秒）
+# 导出 8 个独立 Excel 文件（约 5~13 秒）
 python dashboard\export_metrics_excel.py
-# → output\经营总览_<起>_<止>.xlsx 等 7 个独立经营表 + output\各校区榜单分析_<起>_<止>.xlsx
+# → output\经营总览_<起>_<止>.xlsx
+# → output\经营评分门店详细数据_<起>_<止>.xlsx
+# → output\评价数据_<起>_<止>.xlsx
+# → output\星级排名数据_<起>_<止>.xlsx
+# → output\星级变化数据_<起>_<止>.xlsx
+# → output\门店交易数据_<起>_<止>.xlsx
+# → output\交易分析-分新老客数据_<起>_<止>.xlsx
+# → output\各校区榜单分析_<起>_<止>.xlsx
 ```
 
 `output\校区经营看板.html` 双击即可在 Edge 打开，数据已内嵌，断网可用。
@@ -165,11 +192,9 @@ python dashboard\export_metrics_excel.py
 | 评价明细 | 官方导出只有近 7 天，无法直接导出 30 天评价明细/评价词 |
 | IM 回复率 | 导出中的 `近30天IM60秒回复率` 实际只有 10/8/0 三个值，是评分项得分，不是百分比 |
 
-### 导出 Excel 报表结构（8 个独立工作簿）
+### 导出 Excel 报表清单（8 个独立文件）
 
-由 `dashboard/export_metrics_excel.py` 读取 `dashboard_data.json` 与榜单原始档一次性生成，**全部只出 `.xlsx`，不生成 CSV，不含「说明」表**：
-
-#### 1. 经营类独立单表（7 个 `.xlsx`，每个文件 1 个 Sheet，文件名对齐官方导出名）
+由 `dashboard/export_metrics_excel.py` 读取 `dashboard_data.json` 与榜单原始档一次性生成：
 
 | 文件名（日期随统计区间自动变化） | 内容 |
 |---|---|
@@ -180,14 +205,7 @@ python dashboard\export_metrics_excel.py
 | `星级变化数据_<起>_<止>.xlsx` | 对应官方「星级变化数据」：区间内逐日美团星级、大众点评星级（门店 × 日期长表，D × N 行） |
 | `门店交易数据_<起>_<止>.xlsx` | 对应官方「门店交易数据」：核销/下单金额、券数、人数、退款金额（原价）、核销客单价 |
 | `交易分析-分新老客数据_<起>_<止>.xlsx` | 对应官方「交易分析-分新老客数据」：新客/老客下单金额与下单券数 |
-
-#### 2. 榜单分析工作簿（1 个 `.xlsx`，内含 3 个子 Sheet）
-
-`output\各校区榜单分析_<起>_<止>.xlsx`：
-- Sheet「各校区榜单分析」：`D 天 × 4 榜 × N 门店`（未上榜也保留一行），16 列标准字段：平台、日期、省份、城市、点评门店ID、美团门店ID、门店名称、榜单名称、一级分类（课后辅导/托管）、二级分类（空）、城市、城市排名、行政区、行政区排名、商圈、商圈排名。
-- Sheet「上榜汇总」：仅实际上榜记录（平台、城市、门店名称、榜单名称、城市 / 行政区 / 商圈排名）。
-- Sheet「月度校区榜单汇总」：门店×榜单，含上榜天数、城市/行政区/商圈最佳与平均排名、全维度最佳排名、前十天数。
-- 榜单原始档在 `ranking_analysis/reports/all_shops_raw_<起>_<止>_daily.json`（`config.json` 的 `paths.rank_raw`），由导出脚本自动读取，无需再单独跑榜单报表命令。
+| `各校区榜单分析_<起>_<止>.xlsx` | 榜单分析工作簿，含 3 个子表：`各校区榜单分析`（16 列宽表，D × 4 × N 行）、`上榜汇总`（仅实际上榜记录）、`月度校区榜单汇总`（门店 × 榜单汇总） |
 
 ### 性能说明
 
