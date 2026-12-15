@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
-"""把 dashboard_data.json 导出为「各校区经营数据_<起>_<止>.xlsx」，
-按指标分 Sheet：经营总览 / 经营评分 / 评价与星级 / 交易与核销 / 榜单表现 / 榜单汇总 / 说明。
+"""把 dashboard_data.json 导出为「各校区经营数据_<起>_<止>.xlsx」。
+
+Sheet 按经营宝官方导出口径拆分并同名：
+    经营总览（汇总）/ 经营评分门店详细数据 / 评价数据 / 星级排名数据 /
+    星级变化数据 / 门店交易数据 / 交易分析-分新老客数据 / 说明
+榜单明细与汇总见另一本《各校区榜单分析_<起>_<止>.xlsx》。
 
 用法：
     python dashboard/export_metrics_excel.py [dashboard_data.json] [输出目录]
@@ -70,11 +74,11 @@ def _sheet(wb, title, headers, rows, widths, formats=None, total=None, aligns=No
 
 def export(data, out_dir):
     begin, end = data["period"]
+    dates = data["dates"]
     shops = data["shops"]
-    boards = data["boards"]
-    bstats = data["boardStats"]
     kpi = data["kpi"]
     n = len(shops)
+    nd = len(dates) or 1
 
     wb = Workbook()
     wb.remove(wb.active)
@@ -83,15 +87,15 @@ def export(data, out_dir):
     INT = "#,##0"
     STAR = "0.0"
 
-    # ---------- 1. 经营总览 ----------
+    # ---------- 1. 经营总览（汇总，一店一行） ----------
     h = ["序号", "城市", "商圈", "门店名称", "点评门店ID", "美团门店ID", "经营等级", "经营评分",
          "美团星级", "大众点评星级", "区间新增好评数", "累计评价数", "核销金额", "下单金额",
          "核销券数", "下单券数", "上榜天数", "最佳排名"]
     rows = []
     for i, s in enumerate(shops, 1):
         rows.append([i, s["city"], s["dist"], s["name"], s["id"], s["mt"], s["grade"], s["score"],
-                     s["starMt"] or None, s["starDp"] or None, s["good"], s["cum"], s["redeemAmt"], s["orderAmt"],
-                     s["redeemCop"], s["orderCop"], s["rankDays"], s["bestRank"]])
+                     s["starMt"] or None, s["starDp"] or None, s["good"], s["cum"], s["redeemAmt"],
+                     s["orderAmt"], s["redeemCop"], s["orderCop"], s["rankDays"], s["bestRank"]])
     total = ["合计/均", "", "", f"{n} 家", "", "", "", round(kpi["scoreAvg"], 1),
              round(kpi["starMt"], 2), round(kpi["starDp"], 2), kpi["good"], sum(s["cum"] for s in shops),
              kpi["redeemAmt"], kpi["orderAmt"], kpi["redeemCop"], kpi["orderCop"],
@@ -102,103 +106,113 @@ def export(data, out_dir):
                     17: INT, 18: INT}, total=total,
            aligns={i: CENTER for i in [1, 2, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]})
 
-    # ---------- 2. 经营评分 ----------
-    h = ["序号", "门店名称", "点评门店ID", "城市", "经营等级", "经营评分总分", "基础信息", "商品丰富度",
-         "服务质量", "商家经营", "附加分", "区间新增差评数", "IM 60秒回复率"]
+    # ---------- 2. 经营评分门店详细数据（对应官方同名导出） ----------
+    h = ["序号", "门店名称", "点评门店ID", "美团门店ID", "城市", "经营等级", "经营评分",
+         "基础信息", "商品丰富度", "服务质量", "商家经营", "附加分",
+         "近30天新增差评数", "近30天IM60秒回复率（含自动回复）"]
     rows = []
     for i, s in enumerate(shops, 1):
         sub = s["sub"]
-        rows.append([i, s["name"], s["id"], s["city"], s["grade"], s["score"], sub[0], sub[1], sub[2],
-                     sub[3], sub[4], s["bad"], s["im"] or None])
-    _sheet(wb, "经营评分", h, rows, [6, 30, 13, 10, 10, 11, 9, 10, 9, 9, 8, 12, 13],
-           formats={6: STAR, 7: STAR, 8: STAR, 9: STAR, 10: STAR, 11: STAR, 12: INT, 13: STAR},
-           aligns={i: CENTER for i in range(1, 14)})
+        rows.append([i, s["name"], s["id"], s["mt"], s["city"], s["grade"], s["score"],
+                     sub[0], sub[1], sub[2], sub[3], sub[4], s["bad"], s["im"] or None])
+    _sheet(wb, "经营评分门店详细数据", h, rows,
+           [6, 30, 13, 13, 10, 10, 10, 9, 10, 9, 9, 8, 13, 20],
+           formats={7: STAR, 8: STAR, 9: STAR, 10: STAR, 11: STAR, 12: STAR, 13: INT, 14: STAR},
+           aligns={i: CENTER for i in range(1, 15)})
 
-    # ---------- 3. 评价与星级 ----------
-    h = ["序号", "门店名称", "点评门店ID", "城市", "美团星级", "大众点评星级", "区间新增好评数",
-         "日均新增好评", "近7天新增好评数", "区间新增差评数", "累计评价数"]
+    # ---------- 3. 评价数据（近 7 天评价导出 + 逐日新增好评求和 + 累计） ----------
+    h = ["序号", "门店名称", "点评门店ID", "城市", "区间新增好评数", "日均新增好评",
+         "近7天新增好评数", "近7天新增差评数", "累计评价数"]
     rows = []
     for i, s in enumerate(shops, 1):
-        rows.append([i, s["name"], s["id"], s["city"], s["starMt"] or None, s["starDp"] or None, s["good"],
-                     round(s["good"] / 30, 2), s["rev7"][0], s["bad"], s["cum"]])
-    _sheet(wb, "评价与星级", h, rows, [6, 30, 13, 10, 9, 11, 12, 11, 13, 11, 10],
-           formats={5: STAR, 6: STAR, 7: INT, 8: "0.00", 9: INT, 10: INT, 11: INT},
-           aligns={i: CENTER for i in range(1, 12)})
+        rows.append([i, s["name"], s["id"], s["city"], s["good"], round(s["good"] / nd, 2),
+                     s["rev7"][0], s["rev7"][1], s["cum"]])
+    total = ["合计", f"{n} 家", "", "", kpi["good"], round(kpi["good"] / nd, 2),
+             sum(s["rev7"][0] for s in shops), sum(s["rev7"][1] for s in shops),
+             sum(s["cum"] for s in shops)]
+    _sheet(wb, "评价数据", h, rows, [6, 30, 13, 10, 12, 11, 13, 13, 11],
+           formats={5: INT, 6: "0.00", 7: INT, 8: INT, 9: INT}, total=total,
+           aligns={i: CENTER for i in range(1, 10)})
 
-    # ---------- 4. 交易与核销 ----------
+    # ---------- 4. 星级排名数据（对应官方同名导出） ----------
+    h = ["序号", "门店名称", "点评门店ID", "美团门店ID", "城市", "美团星级", "大众点评星级"]
+    rows = []
+    for i, s in enumerate(shops, 1):
+        rows.append([i, s["name"], s["id"], s["mt"], s["city"],
+                     s["starMt"] or None, s["starDp"] or None])
+    _sheet(wb, "星级排名数据", h, rows, [6, 30, 13, 13, 10, 10, 12],
+           formats={6: STAR, 7: STAR},
+           aligns={i: CENTER for i in range(1, 8)})
+
+    # ---------- 5. 星级变化数据（区间内逐日星级，长表） ----------
+    h = ["序号", "门店名称", "点评门店ID", "日期", "美团星级", "大众点评星级"]
+    rows = []
+    i = 0
+    for s in shops:
+        for di, day in enumerate(dates):
+            i += 1
+            rows.append([i, s["name"], s["id"], day,
+                         (s["sm"][di] or None) if di < len(s["sm"]) else None,
+                         (s["sd"][di] or None) if di < len(s["sd"]) else None])
+    _sheet(wb, "星级变化数据", h, rows, [6, 30, 13, 12, 10, 12],
+           formats={5: STAR, 6: STAR},
+           aligns={i: CENTER for i in range(1, 7)})
+
+    # ---------- 6. 门店交易数据（对应官方同名导出） ----------
     h = ["序号", "门店名称", "点评门店ID", "城市", "核销金额", "下单金额", "核销券数", "下单券数",
-         "核销人数", "下单人数", "退款金额", "核销客单价", "新客下单金额", "老客下单金额", "新客券数", "老客券数"]
+         "核销人数", "下单人数", "退款金额（原价）", "核销客单价"]
     rows = []
     for i, s in enumerate(shops, 1):
         rows.append([i, s["name"], s["id"], s["city"], s["redeemAmt"], s["orderAmt"], s["redeemCop"],
                      s["orderCop"], s["redeemUsr"], s["orderUsr"], s["refundAmt"],
-                     round(s["redeemAmt"] / s["redeemCop"], 2) if s["redeemCop"] else 0,
-                     s["newAmt"], s["oldAmt"], s["newCop"], s["oldCop"]])
+                     round(s["redeemAmt"] / s["redeemCop"], 2) if s["redeemCop"] else 0])
     total = ["合计", f"{n} 家", "", "", kpi["redeemAmt"], kpi["orderAmt"], kpi["redeemCop"], kpi["orderCop"],
              sum(s["redeemUsr"] for s in shops), sum(s["orderUsr"] for s in shops),
              round(sum(s["refundAmt"] for s in shops), 2),
-             round(kpi["redeemAmt"] / kpi["redeemCop"], 2) if kpi["redeemCop"] else 0,
-             kpi["newAmt"], kpi["oldAmt"], sum(s["newCop"] for s in shops), sum(s["oldCop"] for s in shops)]
-    _sheet(wb, "交易与核销", h, rows, [6, 30, 13, 10, 12, 12, 9, 9, 9, 9, 11, 11, 13, 13, 9, 9],
-           formats={5: MONEY, 6: MONEY, 7: INT, 8: INT, 9: INT, 10: INT, 11: MONEY, 12: MONEY,
-                    13: MONEY, 14: MONEY, 15: INT, 16: INT}, total=total,
-           aligns={i: CENTER for i in [1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]})
+             round(kpi["redeemAmt"] / kpi["redeemCop"], 2) if kpi["redeemCop"] else 0]
+    _sheet(wb, "门店交易数据", h, rows, [6, 30, 13, 10, 12, 12, 9, 9, 9, 9, 13, 11],
+           formats={5: MONEY, 6: MONEY, 7: INT, 8: INT, 9: INT, 10: INT, 11: MONEY, 12: MONEY}, total=total,
+           aligns={i: CENTER for i in range(1, 13)})
 
-    # ---------- 5. 榜单表现（门店 × 榜单，长表） ----------
-    h = ["序号", "门店名称", "城市", "经营等级", "榜单", "上榜天数", "最佳排名",
-         "商圈最佳排名", "商圈平均排名", "城市最佳排名", "城市平均排名"]
+    # ---------- 7. 交易分析-分新老客数据（对应官方同名导出） ----------
+    h = ["序号", "门店名称", "点评门店ID", "城市", "新客下单金额", "老客下单金额",
+         "新客下单券数", "老客下单券数"]
     rows = []
-    i = 0
-    for s in shops:
-        for x in s["rb"]:
-            if not x.get("d"):
-                continue
-            i += 1
-            rows.append([i, s["name"], s["city"], s["grade"], boards[x["b"]]["label"], x["d"],
-                         x.get("best"), x.get("bd"), x.get("ad"), x.get("bc"), x.get("ac")])
-    _sheet(wb, "榜单表现", h, rows, [6, 30, 10, 9, 16, 9, 9, 11, 11, 11, 11],
-           formats={6: INT, 7: INT, 8: INT, 9: STAR, 10: INT, 11: STAR},
-           aligns={i: CENTER for i in range(1, 12)})
+    for i, s in enumerate(shops, 1):
+        rows.append([i, s["name"], s["id"], s["city"], s["newAmt"], s["oldAmt"], s["newCop"], s["oldCop"]])
+    total = ["合计", f"{n} 家", "", "", kpi["newAmt"], kpi["oldAmt"],
+             sum(s["newCop"] for s in shops), sum(s["oldCop"] for s in shops)]
+    _sheet(wb, "交易分析-分新老客数据", h, rows, [6, 30, 13, 10, 13, 13, 11, 11],
+           formats={5: MONEY, 6: MONEY, 7: INT, 8: INT}, total=total,
+           aligns={i: CENTER for i in range(1, 9)})
 
-    # ---------- 6. 榜单汇总 ----------
-    h = ["榜单", "平台", "榜单名称", "上榜校区数", "上榜记录数", "平均上榜天数", "最佳排名（最优）"]
-    rows = []
-    for bi, b in enumerate(boards):
-        st = bstats[bi]
-        bests = [x["best"] for s in shops for x in s["rb"] if x["b"] == bi and x.get("best") is not None]
-        rows.append([b["label"], b["platform"], b["name"], st["shops"], st["records"], st["avgDays"],
-                     min(bests) if bests else None])
-    total = ["合计", "", "", kpi["rankShops"], kpi["rankRecords"], "", ""]
-    _sheet(wb, "榜单汇总", h, rows, [16, 10, 14, 11, 11, 12, 14],
-           formats={4: INT, 5: INT, 6: STAR, 7: INT}, total=total,
-           aligns={i: CENTER for i in range(1, 8)})
-
-    # ---------- 7. 说明 ----------
+    # ---------- 8. 说明 ----------
     ws = wb.create_sheet("说明")
     lines = [
         ("文件", f"各校区经营数据_{begin}_{end}.xlsx"),
-        ("统计区间", f"{begin} ～ {end}（{len(data['dates'])} 天）"),
+        ("统计区间", f"{begin} ～ {end}（{nd} 天）"),
         ("门店范围", f"{n} 家（经营评分名单口径）"),
         ("生成时间", datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
         ("", ""),
-        ("Sheet 说明", ""),
-        ("经营总览", "一店一行：经营评分 / 等级、美团 & 点评星级、区间新增好评、累计评价、核销与下单、上榜汇总"),
-        ("经营评分", "经营评分总分与五维分项（基础信息 / 商品丰富度 / 服务质量 / 商家经营 / 附加分）、差评数、IM 回复率"),
-        ("评价与星级", "美团星级、大众点评星级、区间新增好评（逐日求和）、日均、近 7 天、差评、累计评价数"),
-        ("交易与核销", "区间核销金额 / 下单金额 / 券数 / 人数 / 退款 / 客单价 / 新老客拆分"),
-        ("榜单表现", "门店 × 榜单长表：上榜天数、最佳排名、商圈 / 城市排名"),
-        ("榜单汇总", "4 个有效榜单的上榜校区数、记录数、平均上榜天数、最佳排名最优值"),
+        ("Sheet 说明（Sheet 名对应经营宝官方导出报表）", ""),
+        ("经营总览", "汇总表，一店一行：经营评分 / 等级、美团 & 点评星级、区间新增好评、累计评价、核销与下单、上榜汇总；不替代各明细表"),
+        ("经营评分门店详细数据", "对应官方「经营评分门店详细数据」：经营等级、经营评分总分与五维分项（基础信息 / 商品丰富度 / 服务质量 / 商家经营 / 附加分）、近30天新增差评数、近30天IM60秒回复率"),
+        ("评价数据", "对应官方「评价数据」（近 7 天）：近7天新增好评 / 差评；区间新增好评数为「评价统计」接口逐日抓取后求和，另含日均与累计评价数"),
+        ("星级排名数据", "对应官方「星级排名数据」：美团星级、大众点评星级（最新快照）"),
+        ("星级变化数据", "对应官方「星级变化数据」：区间内逐日美团星级、大众点评星级（门店 × 日期长表）"),
+        ("门店交易数据", "对应官方「门店交易数据」：核销 / 下单金额、券数、人数、退款金额（原价）、核销客单价"),
+        ("交易分析-分新老客数据", "对应官方「交易分析-分新老客数据」：新客 / 老客下单金额与下单券数"),
+        ("榜单", "16 列榜单明细、上榜汇总、月度校区榜单汇总见另一本《各校区榜单分析_〈起〉_〈止〉.xlsx》/ .csv"),
         ("", ""),
         ("口径说明", ""),
         ("新增好评数", "取「评价统计」接口逐日真实条数求和；经营评分导出里的「近 30 天内新增好评数」是评分项得分（封顶 15），未采用"),
         ("累计评价数", "官方无「累计好评数」字段，取最新一天累计评价数"),
         ("经营评分 / 星级", "官方报表快照，非区间均值；星级均值为有星级门店的算术平均"),
         ("核销 / 下单", "76 家统一口径汇总；交易与星级原始导出覆盖 78 家，已按经营评分名单过滤"),
-        ("榜单", "4 个有效榜（大众点评·销量榜、美团·好评榜、美团·人气榜、美团·销量榜）；16 列明细与上榜记录见另一本《各校区榜单分析》工作簿"),
         ("", ""),
         ("生成方式", "python dashboard/export_metrics_excel.py（读取 dashboard_data.json）"),
     ]
-    ws.column_dimensions["A"].width = 18
+    ws.column_dimensions["A"].width = 24
     ws.column_dimensions["B"].width = 110
     for r, (k, v) in enumerate(lines, 1):
         ws.cell(row=r, column=1, value=k).font = BOLD_FONT if k else BODY_FONT
