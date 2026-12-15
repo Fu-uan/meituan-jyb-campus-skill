@@ -5,7 +5,7 @@
 - **数据获取**：复用 Edge 登录态，按店抓取经营参谋「榜单分析」30 天逐日排名与「评价统计」逐日真实新增好评，低频请求、断点续跑。
 - **数据汇总**：合并经营宝官方导出的经营评分、交易、新老客、星级、评价等报表，输出一份 `dashboard_data.json`。
 - **可视化看板**：把 JSON 注入单文件模板，生成**离线可用、数据内嵌**的 HTML 看板（按周/按月看波动、筛选联动、明细排序、CSV 导出、校区档案抽屉）。
-- **Excel 报表**：16 列标准榜单宽表、上榜汇总、校区×榜单月度汇总，带完整格式与筛选，约 3 秒导出。
+- **Excel 报表**：两本工作簿——①《各校区经营数据》按指标分 Sheet（经营总览 / 经营评分 / 评价与星级 / 交易与核销 / 榜单表现 / 榜单汇总 / 说明）；②《各校区榜单分析》16 列标准榜单宽表 + 上榜汇总 + 月度校区汇总，约 3 秒导出。
 
 ---
 
@@ -29,6 +29,7 @@ meituan-jyb-campus-dashboard/
 │  ├─ build_dashboard_data.py   # 官方导出 + 原始 JSON → dashboard_data.json
 │  ├─ crawl_review_daily.py     # 逐日真实新增好评抓取（评价统计日趋势接口）
 │  ├─ render_dashboard.py       # JSON 注入模板 → 单文件 HTML
+│  ├─ export_metrics_excel.py   # dashboard_data.json → 各校区经营数据 Excel（分指标 Sheet）
 │  └─ dashboard_template.html   # 看板模板（占位符 /*__DATA__*/）
 ├─ crawl_rank_monthly.py        # 30 天榜单逐日抓取入口（读 config.json）
 ├─ config/config.example.json   # 配置模板（复制为根目录 config.json）
@@ -130,8 +131,13 @@ python dashboard\build_dashboard_data.py
 python dashboard\render_dashboard.py
 # → output\校区经营看板.html
 
+# 导出各校区经营数据工作簿（经营评分 / 评价与星级 / 交易与核销 / 榜单表现等，约 1 秒）
+python dashboard\export_metrics_excel.py
+# → output\各校区经营数据_<起>_<止>.xlsx
+
 # 导出 30 天榜单宽表 + 汇总 Excel/CSV（约 3 秒）
-python -m ranking_analysis.monthly_report ranking_analysis\reports\all_shops_raw_2026-11-14_2026-12-13_daily.json output
+python -m ranking_analysis.monthly_report ranking_analysis\reports\all_shops_raw_<起>_<止>_daily.json output
+# → output\各校区榜单分析_<起>_<止>.xlsx / .csv
 ```
 
 `output\校区经营看板.html` 双击即可在 Edge 打开，数据已内嵌，断网可用。
@@ -162,6 +168,20 @@ python -m ranking_analysis.monthly_report ranking_analysis\reports\all_shops_raw
 | 榜单 | 只统计实际有上榜记录的 4 个榜单：大众点评·销量榜；美团·好评榜、人气榜、销量榜。大众点评好评榜/热门榜全月无上榜记录 |
 | 评价明细 | 官方导出只有近 7 天，无法直接导出 30 天评价明细/评价词 |
 | IM 回复率 | 导出中的 `近30天IM60秒回复率` 实际只有 10/8/0 三个值，是评分项得分，不是百分比 |
+
+### 各校区经营数据工作簿（Excel）
+
+`output\各校区经营数据_<起>_<止>.xlsx`，由 `dashboard/export_metrics_excel.py` 读取 `dashboard_data.json` 生成，按需求指标分 Sheet：
+
+| Sheet | 内容 |
+|---|---|
+| 经营总览 | 一店一行：城市/商圈、经营等级与评分、美团 & 点评星级、区间新增好评、累计评价、核销/下单金额与券数、上榜天数、最佳排名 |
+| 经营评分 | 总分 + 五维分项（基础信息 / 商品丰富度 / 服务质量 / 商家经营 / 附加分）、区间新增差评、IM 回复率 |
+| 评价与星级 | 美团星级、大众点评星级、区间新增好评（逐日求和）、日均、近 7 天新增好评、差评、累计评价数 |
+| 交易与核销 | 核销/下单金额、券数、人数、退款、核销客单价、新老客下单金额与券数 |
+| 榜单表现 | 门店 × 榜单长表：上榜天数、最佳排名、商圈/城市最佳与平均排名 |
+| 榜单汇总 | 4 个有效榜单的上榜校区数、记录数、平均上榜天数、最佳排名最优值 |
+| 说明 | 区间、来源、口径与已知边界 |
 
 ### 榜单宽表（Excel）
 
