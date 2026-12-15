@@ -1,0 +1,28 @@
+[
+  {
+    "shopId": "100000001",
+    "name": "示例校区A（中心城校区）",
+    "cityId": 7,
+    "region": "示例商圈",
+    "score": 90,
+    "fiveScore": 4.8,
+    "power": 5,
+    "address": "示例地址（请替换为真实信息）",
+    "category": "课后辅导",
+    "mtShopId": "100000001",
+    "officialName": "示例校区A（中心城校区）"
+  },
+  {
+    "shopId": "100000002",
+    "name": "示例校区B（东大街校区）",
+    "cityId": 7,
+    "region": "示例商圈2",
+    "score": 86,
+    "fiveScore": 4.5,
+    "power": 4,
+    "address": "示例地址（请替换为真实信息）",
+    "category": "课后辅导",
+    "mtShopId": "100000002",
+    "officialName": "示例校区B（东大街校区）"
+  }
+]

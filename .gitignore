@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 登录凭证（绝不入库）
+auth/
+!auth/.gitkeep
+
+# 本地配置与门店名单
+config.json
+ranking_analysis/shops.json
+
+# 原始抓取数据 / 官方导出 / 报表产物
+ranking_analysis/reports/
+data/exports/*
+!data/exports/.gitkeep
+data/raw/*
+!data/raw/.gitkeep
+output/*
+!output/.gitkeep
+
+# 导出文件
+*.xlsx
+*.csv
+
+# 系统
+.DS_Store
+Thumbs.db

@@ -1,0 +1,16 @@
+{
+  "begin": "2026-11-14",
+  "end": "2026-12-13",
+  "out_dir": "output",
+  "rank_sleep": 3.3,
+  "paths": {
+    "score": "data/exports/经营评分门店详细数据.xlsx",
+    "tx": "data/exports/门店交易数据.xlsx",
+    "newold": "data/exports/交易分析-分新老客数据.xlsx",
+    "star": "data/exports/星级排名数据.xlsx",
+    "star_daily": "data/exports/星级变化数据.xlsx",
+    "review7": "data/exports/评价数据.xlsx",
+    "rank_raw": "ranking_analysis/reports/all_shops_raw_2026-11-14_2026-12-13_daily.json",
+    "review_daily": "output/review_daily_raw_2026-11-14_2026-12-13.json"
+  }
+}
