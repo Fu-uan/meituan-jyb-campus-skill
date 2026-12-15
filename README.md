@@ -5,7 +5,7 @@
 - **数据获取**：复用 Edge 登录态，按店抓取经营参谋「榜单分析」30 天逐日排名与「评价统计」逐日真实新增好评，低频请求、断点续跑。
 - **数据汇总**：合并经营宝官方导出的经营评分、交易、新老客、星级、评价等报表，输出一份 `dashboard_data.json`。
 - **可视化看板**：把 JSON 注入单文件模板，生成**离线可用、数据内嵌**的 HTML 看板（按周/按月看波动、筛选联动、明细排序、CSV 导出、校区档案抽屉）。
-- **Excel 报表**：两本工作簿——①《各校区经营数据》按经营宝官方导出口径分 Sheet（经营总览 + 经营评分门店详细数据 / 评价数据 / 星级排名数据 / 星级变化数据 / 门店交易数据 / 交易分析-分新老客数据 + 说明）；②《各校区榜单分析》16 列标准榜单宽表 + 上榜汇总 + 月度校区汇总，约 3 秒导出。
+- **Excel 报表**：**只出一本全指标总表** `各校区经营数据_<起>_<止>.xlsx`，所有表拆成独立 Sheet：经营总览（汇总）+ 6 张与官方导出同名的单表（经营评分门店详细数据 / 评价数据 / 星级排名数据 / 星级变化数据 / 门店交易数据 / 交易分析-分新老客数据）+ 3 张榜单表（16 列榜单明细 / 上榜汇总 / 月度校区榜单汇总）+ 说明，约 5 秒导出；**不生成 CSV，也不单独产出榜单工作簿**。
 
 ---
 
@@ -20,7 +20,7 @@ meituan-jyb-campus-dashboard/
 │  ├─ client.py                 # 浏览器上下文调用 /gateway/adviser/data（新鲜 mtgsig）
 │  ├─ all_shops.py              # 多店榜单宽表构建、门店解析、字段映射
 │  ├─ monthly_rank.py           # 30 天逐日榜单抓取（检查点续跑、权限剔除）
-│  ├─ monthly_report.py         # 30 天榜单 Excel / CSV 导出（样式对象复用优化）
+│  ├─ monthly_report.py         # 30 天榜单宽表 / 上榜汇总构建（Sheet 并入全指标总表）
 │  ├─ score_panel.py            # 经营评分 + 双平台星级整理
 │  ├─ reconcile.py              # 官方导出 vs 抓取结果对账
 │  ├─ shops.example.json        # 门店名单模板（复制为 shops.json 使用）
@@ -29,7 +29,7 @@ meituan-jyb-campus-dashboard/
 │  ├─ build_dashboard_data.py   # 官方导出 + 原始 JSON → dashboard_data.json
 │  ├─ crawl_review_daily.py     # 逐日真实新增好评抓取（评价统计日趋势接口）
 │  ├─ render_dashboard.py       # JSON 注入模板 → 单文件 HTML
-│  ├─ export_metrics_excel.py   # dashboard_data.json → 各校区经营数据 Excel（Sheet 名对应官方导出报表）
+│  ├─ export_metrics_excel.py   # dashboard_data.json + 榜单原始档 → 全指标总表 Excel（11 个 Sheet）
 │  └─ dashboard_template.html   # 看板模板（占位符 /*__DATA__*/）
 ├─ crawl_rank_monthly.py        # 30 天榜单逐日抓取入口（读 config.json）
 ├─ config/config.example.json   # 配置模板（复制为根目录 config.json）
@@ -131,13 +131,9 @@ python dashboard\build_dashboard_data.py
 python dashboard\render_dashboard.py
 # → output\校区经营看板.html
 
-# 导出各校区经营数据工作簿（8 个 Sheet：经营总览 + 6 张官方同名单表 + 说明，约 1 秒）
+# 导出一本全指标总表（11 个 Sheet：经营类 7 表 + 榜单类 3 表 + 说明，约 5 秒）
 python dashboard\export_metrics_excel.py
-# → output\各校区经营数据_<起>_<止>.xlsx
-
-# 导出 30 天榜单宽表 + 汇总 Excel/CSV（约 3 秒）
-python -m ranking_analysis.monthly_report ranking_analysis\reports\all_shops_raw_<起>_<止>_daily.json output
-# → output\各校区榜单分析_<起>_<止>.xlsx / .csv
+# → output\各校区经营数据_<起>_<止>.xlsx（唯一 Excel 交付物；不生成 CSV）
 ```
 
 `output\校区经营看板.html` 双击即可在 Edge 打开，数据已内嵌，断网可用。
@@ -171,7 +167,7 @@ python -m ranking_analysis.monthly_report ranking_analysis\reports\all_shops_raw
 
 ### 各校区经营数据工作簿（Excel）
 
-`output\各校区经营数据_<起>_<止>.xlsx`，由 `dashboard/export_metrics_excel.py` 读取 `dashboard_data.json` 生成，**Sheet 名与经营宝官方导出报表同名**：
+`output\各校区经营数据_<起>_<止>.xlsx`，由 `dashboard/export_metrics_excel.py` 读取 `dashboard_data.json` 与榜单原始档生成，**一本工作簿包含全部 11 个 Sheet**（经营类 Sheet 名与经营宝官方导出报表同名，榜单类为整理表；不生成 CSV）：
 
 | Sheet（= 官方导出报表名） | 内容 |
 |---|---|
@@ -182,18 +178,21 @@ python -m ranking_analysis.monthly_report ranking_analysis\reports\all_shops_raw
 | 星级变化数据 | 对应官方「星级变化数据」：区间内逐日美团星级、大众点评星级（门店 × 日期长表，D × N 行） |
 | 门店交易数据 | 对应官方「门店交易数据」：核销/下单金额、券数、人数、退款金额（原价）、核销客单价 |
 | 交易分析-分新老客数据 | 对应官方「交易分析-分新老客数据」：新客/老客下单金额与下单券数 |
-| 说明 | 区间、来源、口径与已知边界；榜单明细与汇总见另一本《各校区榜单分析》工作簿 |
+| 各校区榜单分析 | 16 列榜单明细宽表：`D 天 × 4 榜 × N 门店`（未上榜也保留一行），二级分类留空 |
+| 上榜汇总 | 仅实际上榜记录逐条汇总：平台、城市、门店名称、榜单名称、城市 / 行政区 / 商圈排名 |
+| 月度校区榜单汇总 | 门店 × 榜单：上榜天数、城市/行政区/商圈最佳与平均排名、全维度最佳排名、前十天数 |
+| 说明 | 区间、来源、全部 Sheet 说明、口径与已知边界 |
 
-### 榜单宽表（Excel）
+### 榜单 Sheet（同在一本全指标工作簿内）
 
-- Sheet「各校区榜单分析」：`30 天 × 4 榜 × N 门店`（未上榜也保留一行），16 列标准字段：平台、日期、省份、城市、点评门店ID、美团门店ID、门店名称、榜单名称、一级分类（课后辅导/托管）、二级分类（空）、城市、城市排名、行政区、行政区排名、商圈、商圈排名。
+- Sheet「各校区榜单分析」：`D 天 × 4 榜 × N 门店`（未上榜也保留一行），16 列标准字段：平台、日期、省份、城市、点评门店ID、美团门店ID、门店名称、榜单名称、一级分类（课后辅导/托管）、二级分类（空）、城市、城市排名、行政区、行政区排名、商圈、商圈排名。
 - Sheet「上榜汇总」：仅实际上榜记录。
 - Sheet「月度校区榜单汇总」：门店×榜单，含上榜天数、城市/行政区/商圈最佳与平均排名、全维度最佳排名、前十天数。
-- Sheet「说明」：区间、来源、有效榜单与校验结论。
+- 榜单原始档在 `ranking_analysis/reports/all_shops_raw_<起>_<止>_daily.json`（`config.json` 的 `paths.rank_raw`），由导出脚本自动读取，无需再单独跑榜单报表命令。
 
 ### 性能说明
 
-- `monthly_report.py` 的样式全部复用模块级 `Border / Alignment / PatternFill / Font` 对象，避免对 9,120 行 × 16 列逐格新建样式对象；导出 9,120 行宽表从约 **64 秒**降到约 **3 秒**。
+- `export_metrics_excel.py` 的榜单宽表 Sheet 走 `iter_rows` 批量样式、所有样式对象复用模块级常量；一本 11 Sheet、榜单明细 9,120 行的总表导出约 **5 秒**（早期逐格新建样式时仅榜单就要约 64 秒）。
 - 看板数据读取 JSON 解析在毫秒级；网页运行时使用内嵌 JSON 而非 Excel（Excel 解析需额外库且慢得多）。
 
 ---

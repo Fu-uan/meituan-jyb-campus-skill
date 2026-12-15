@@ -1,14 +1,17 @@
 # -*- coding: utf-8 -*-
-"""把 dashboard_data.json 导出为「各校区经营数据_<起>_<止>.xlsx」。
+"""把 dashboard_data.json + 榜单原始档导出为唯一一本全指标工作簿「各校区经营数据_<起>_<止>.xlsx」。
 
-Sheet 按经营宝官方导出口径拆分并同名：
-    经营总览（汇总）/ 经营评分门店详细数据 / 评价数据 / 星级排名数据 /
-    星级变化数据 / 门店交易数据 / 交易分析-分新老客数据 / 说明
-榜单明细与汇总见另一本《各校区榜单分析_<起>_<止>.xlsx》。
+所有表都拆成独立 Sheet：
+    经营总览（汇总）/
+    经营评分门店详细数据 / 评价数据 / 星级排名数据 / 星级变化数据 /
+    门店交易数据 / 交易分析-分新老客数据（以上 Sheet 名对应经营宝官方导出报表）/
+    各校区榜单分析 / 上榜汇总 / 月度校区榜单汇总 /
+    说明
+只导出 Excel，不再生成 CSV，也不单独产出榜单工作簿。
 
 用法：
-    python dashboard/export_metrics_excel.py [dashboard_data.json] [输出目录]
-不传参数时读取 config.json（begin / end / out_dir）与 OUT_DIR/dashboard_data.json。
+    python dashboard/export_metrics_excel.py [dashboard_data.json] [输出目录] [榜单原始档.json]
+不传参数时读取 config.json（begin / end / out_dir / paths.rank_raw）与 OUT_DIR/dashboard_data.json。
 """
 import json
 import os
@@ -19,6 +22,8 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
 THIN = Side(style="thin", color="D9D2C2")
 BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
@@ -72,7 +77,25 @@ def _sheet(wb, title, headers, rows, widths, formats=None, total=None, aligns=No
     return ws
 
 
-def export(data, out_dir):
+def _style_wide(ws, widths):
+    """大数据量 Sheet（如 9,120 行榜单宽表）的样式：批量 iter_rows，避免逐行 ws[ri] 查找。"""
+    ncol = len(widths)
+    for c in ws[1]:
+        c.font = HDR_FONT; c.fill = HDR_FILL; c.alignment = CENTER; c.border = BORDER
+    ws.row_dimensions[1].height = 30
+    for i, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    for row in ws.iter_rows(min_row=2, max_row=ws.max_row, max_col=ncol):
+        alt = row[0].row % 2 == 0
+        for cell in row:
+            cell.font = BODY_FONT; cell.border = BORDER; cell.alignment = CENTER
+            if alt:
+                cell.fill = ALT_FILL
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:{get_column_letter(ncol)}{ws.max_row}"
+
+
+def export(data, out_dir, rank_raw=None):
     begin, end = data["period"]
     dates = data["dates"]
     shops = data["shops"]
@@ -186,15 +209,47 @@ def export(data, out_dir):
            formats={5: MONEY, 6: MONEY, 7: INT, 8: INT}, total=total,
            aligns={i: CENTER for i in range(1, 9)})
 
-    # ---------- 8. 说明 ----------
+    # ---------- 8~10. 榜单分析（明细 / 上榜汇总 / 月度校区榜单汇总） ----------
+    if not rank_raw:
+        raise SystemExit("缺少榜单原始档：请在 config.json 的 paths.rank_raw 指定，或作为第 3 个参数传入")
+    from ranking_analysis.all_shops import HEADER as RANK_HEADER
+    from ranking_analysis.monthly_report import build_rows as build_rank_rows, build_board_summary as build_rank_summary
+    rank_data = json.load(open(rank_raw, encoding="utf-8"))
+    rank_rows = build_rank_rows(rank_data)
+    rank_on = [r for r in rank_rows if any(isinstance(r[i], int) for i in (11, 13, 15))]
+    rank_summary = build_rank_summary(rank_data)
+    rank_shops = len({str(r[4]) for r in rank_on})
+
+    # 8. 各校区榜单分析（16 列宽表）
+    ws_rank = wb.create_sheet("各校区榜单分析")
+    ws_rank.append(RANK_HEADER)
+    for r in rank_rows:
+        ws_rank.append(r)
+    _style_wide(ws_rank, [10, 12, 8, 10, 15, 15, 32, 20, 16, 10, 10, 10, 12, 10, 22, 10])
+
+    # 9. 上榜汇总
+    _sheet(wb, "上榜汇总", ["平台", "城市", "门店名称", "榜单名称", "城市排名", "行政区排名", "商圈排名"],
+           [[r[0], r[3], r[6], r[7], r[11], r[13], r[15]] for r in rank_on],
+           [10, 10, 32, 20, 10, 12, 10], aligns={i: CENTER for i in range(1, 8)})
+
+    # 10. 月度校区榜单汇总
+    sum_hdr = ["平台", "榜单名称", "点评门店ID", "美团门店ID", "门店名称", "城市", "行政区", "商圈",
+               "上榜天数", "城市最佳排名", "城市平均排名", "行政区最佳排名", "行政区平均排名",
+               "商圈最佳排名", "商圈平均排名", "全维度最佳排名", "前十天数"]
+    _sheet(wb, "月度校区榜单汇总", sum_hdr, rank_summary,
+           [10, 20, 15, 15, 32, 10, 12, 22, 10, 12, 12, 14, 14, 12, 12, 14, 10],
+           formats={9: INT, 10: INT, 12: INT, 14: INT, 16: INT, 17: INT},
+           aligns={i: CENTER for i in range(1, 18)})
+
+    # ---------- 11. 说明 ----------
     ws = wb.create_sheet("说明")
     lines = [
-        ("文件", f"各校区经营数据_{begin}_{end}.xlsx"),
+        ("文件", f"各校区经营数据_{begin}_{end}.xlsx（全指标总表，经营数据 + 榜单分析）"),
         ("统计区间", f"{begin} ～ {end}（{nd} 天）"),
         ("门店范围", f"{n} 家（经营评分名单口径）"),
         ("生成时间", datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
         ("", ""),
-        ("Sheet 说明（Sheet 名对应经营宝官方导出报表）", ""),
+        ("Sheet 说明（经营类 Sheet 名对应经营宝官方导出报表；榜单 Sheet 为整理表）", ""),
         ("经营总览", "汇总表，一店一行：经营评分 / 等级、美团 & 点评星级、区间新增好评、累计评价、核销与下单、上榜汇总；不替代各明细表"),
         ("经营评分门店详细数据", "对应官方「经营评分门店详细数据」：经营等级、经营评分总分与五维分项（基础信息 / 商品丰富度 / 服务质量 / 商家经营 / 附加分）、近30天新增差评数、近30天IM60秒回复率"),
         ("评价数据", "对应官方「评价数据」（近 7 天）：近7天新增好评 / 差评；区间新增好评数为「评价统计」接口逐日抓取后求和，另含日均与累计评价数"),
@@ -202,7 +257,9 @@ def export(data, out_dir):
         ("星级变化数据", "对应官方「星级变化数据」：区间内逐日美团星级、大众点评星级（门店 × 日期长表）"),
         ("门店交易数据", "对应官方「门店交易数据」：核销 / 下单金额、券数、人数、退款金额（原价）、核销客单价"),
         ("交易分析-分新老客数据", "对应官方「交易分析-分新老客数据」：新客 / 老客下单金额与下单券数"),
-        ("榜单", "16 列榜单明细、上榜汇总、月度校区榜单汇总见另一本《各校区榜单分析_〈起〉_〈止〉.xlsx》/ .csv"),
+        ("各校区榜单分析", "16 列榜单明细宽表：区间天数 × 4 个有效榜 × 门店数（未上榜也保留一行），二级分类留空"),
+        ("上榜汇总", "仅实际上榜记录逐条汇总：平台、城市、门店名称、榜单名称、城市 / 行政区 / 商圈排名"),
+        ("月度校区榜单汇总", "门店 × 榜单：上榜天数、城市 / 行政区 / 商圈最佳与平均排名、全维度最佳排名、前十天数"),
         ("", ""),
         ("口径说明", ""),
         ("新增好评数", "取「评价统计」接口逐日真实条数求和；经营评分导出里的「近 30 天内新增好评数」是评分项得分（封顶 15），未采用"),
@@ -210,7 +267,8 @@ def export(data, out_dir):
         ("经营评分 / 星级", "官方报表快照，非区间均值；星级均值为有星级门店的算术平均"),
         ("核销 / 下单", "76 家统一口径汇总；交易与星级原始导出覆盖 78 家，已按经营评分名单过滤"),
         ("", ""),
-        ("生成方式", "python dashboard/export_metrics_excel.py（读取 dashboard_data.json）"),
+        ("榜单概况", f"有效榜单 4 个；实际上榜记录 {len(rank_on)} 条，上榜校区 {rank_shops} 家；宽表 {len(rank_rows)} 行 = {nd} 天 × 4 榜 × {n} 家"),
+        ("生成方式", "python dashboard/export_metrics_excel.py（读取 dashboard_data.json + 榜单原始档）"),
     ]
     ws.column_dimensions["A"].width = 24
     ws.column_dimensions["B"].width = 110
@@ -231,18 +289,27 @@ def export(data, out_dir):
 def main():
     cfg, out_dir = _load_cfg()
     data_fp = None
+    rank_fp = None
     args = [a for a in sys.argv[1:]]
     if len(args) >= 2:
         data_fp, out_dir = args[0], args[1]
     elif len(args) == 1:
         out_dir = args[0]
+    if len(args) >= 3:
+        rank_fp = args[2]
     if not data_fp:
         data_fp = os.path.join(out_dir, "dashboard_data.json")
     if not os.path.exists(data_fp):
         raise SystemExit(f"找不到看板数据：{data_fp}")
+    if not rank_fp:
+        rp = (cfg.get("paths") or {}).get("rank_raw")
+        if rp:
+            rank_fp = rp if os.path.isabs(rp) else os.path.join(ROOT, rp)
+    if not rank_fp or not os.path.exists(rank_fp):
+        raise SystemExit(f"找不到榜单原始档：{rank_fp}（请在 config.json 的 paths.rank_raw 配置，或作为第 3 个参数传入）")
     t0 = datetime.datetime.now()
     data = json.load(open(data_fp, encoding="utf-8"))
-    out = export(data, out_dir)
+    out = export(data, out_dir, rank_fp)
     print("written", out, "in", round((datetime.datetime.now() - t0).total_seconds(), 2), "s")
 
 

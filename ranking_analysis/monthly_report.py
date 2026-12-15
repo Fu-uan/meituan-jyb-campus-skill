@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
-"""把逐日榜单原始档整理成 30 天宽表、上榜汇总和校区×榜单月度汇总。"""
-import csv
+"""把逐日榜单原始档整理成 30 天宽表、上榜汇总和校区×榜单月度汇总。
+
+只导出 Excel，不生成 CSV；全指标总表由 dashboard/export_metrics_excel.py 调用
+build_rows / build_board_summary 把榜单 Sheet 并入同一本工作簿。
+"""
 import json
 import os
 
@@ -140,13 +143,7 @@ def export_monthly(raw_fp, out_dir):
     on_rows = [r for r in rows if any(isinstance(r[i], int) for i in (11, 13, 15))]
 
     os.makedirs(out_dir, exist_ok=True)
-    stem = os.path.join(out_dir, f"各校区榜单分析_{begin}_{end}")
-    xlsx, csv_fp = stem + ".xlsx", stem + ".csv"
-
-    with open(csv_fp, "w", encoding="utf-8-sig", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(HEADER)
-        w.writerows(rows)
+    xlsx = os.path.join(out_dir, f"各校区榜单分析_{begin}_{end}.xlsx")
 
     wb = Workbook()
     ws = wb.active
@@ -190,7 +187,7 @@ def export_monthly(raw_fp, out_dir):
         ws4.append(row)
     _style_sheet(ws4, [24, 100], wrap_cols=(2,))
     wb.save(xlsx)
-    return xlsx, csv_fp, len(rows), len(on_rows), len(summary)
+    return xlsx, len(rows), len(on_rows), len(summary)
 
 
 if __name__ == "__main__":
