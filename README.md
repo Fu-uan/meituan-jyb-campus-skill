@@ -12,7 +12,7 @@
 ## 目录结构
 
 ```text
-meituan-jyb-campus-dashboard/
+meituan-jyb-campus-skill/
 ├─ SKILL.md                        # Agent Skill 定义与自然语言调用规范
 ├─ crawl_campus_summary_28cols.py  # 28 列校区经营汇总一键抓取入口（含同表城市汇总）
 ├─ crawl_campus_summary_20cols.py  # 20 列精简版汇总抓取入口

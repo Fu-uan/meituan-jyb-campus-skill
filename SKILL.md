@@ -1,5 +1,5 @@
 ---
-name: meituan-jyb-campus-dashboard
+name: meituan-jyb-campus-skill
 description: 美团经营宝多校区经营数据助理。当业务人员需要导出美团经营宝指定校区或全部校区的月度/跨月经营汇总 Excel（含双端星级、好评与核销达成率、经营评分等级与五大维度、双端榜单排名与上榜天数、同表城市汇总）或调整各城市考核指标时使用。
 ---
 
