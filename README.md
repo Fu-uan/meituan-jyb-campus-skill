@@ -15,7 +15,6 @@
 meituan-jyb-campus-skill/
 ├─ SKILL.md                        # Agent Skill 定义与自然语言调用规范
 ├─ crawl_campus_summary_28cols.py  # 28 列校区经营汇总一键抓取入口（含同表城市汇总）
-├─ crawl_campus_summary_20cols.py  # 20 列精简版汇总抓取入口
 ├─ config/
 │  └─ campus_targets.json          # 各城市/特殊校区月度考核指标配置
 ├─ business_score/                 # 经营评分（总分、等级、5 大维度与细项）采集客户端
