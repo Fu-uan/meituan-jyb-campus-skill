@@ -24,7 +24,6 @@ meituan-jyb-campus-skill/
 ├─ star_rating/                    # 星级评分实时采集客户端
 ├─ review_statistics/              # 评价统计实时采集客户端
 ├─ shop_review/                    # 门店评论明细采集客户端
-├─ simple_board/                   # 简版看板采集客户端
 ├─ customer_flow/                  # 客流分析采集客户端
 ├─ online_consultation/            # 在线咨询采集客户端
 ├─ quantianzhan/                   # 全站推广采集客户端
