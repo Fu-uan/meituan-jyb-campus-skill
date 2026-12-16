@@ -1,0 +1,47 @@
+{
+  "_comment": "美团经营宝校区月度考核指标配置（按城市默认 + 特殊校区关键词覆盖，修改数字即可生效，无需改代码）",
+  "default": {
+    "good_review_target": 10,
+    "redeem_amount_target": 1000,
+    "redeem_user_target": 10
+  },
+  "by_city": {
+    "深圳市": {
+      "good_review_target": 10,
+      "redeem_amount_target": 1000,
+      "redeem_user_target": 24
+    },
+    "佛山市": {
+      "good_review_target": 10,
+      "redeem_amount_target": 1000,
+      "redeem_user_target": 10
+    },
+    "中山市": {
+      "good_review_target": 10,
+      "redeem_amount_target": 1000,
+      "redeem_user_target": 10
+    },
+    "珠海市": {
+      "good_review_target": 10,
+      "redeem_amount_target": 1000,
+      "redeem_user_target": 10
+    },
+    "江门市": {
+      "good_review_target": 10,
+      "redeem_amount_target": 1000,
+      "redeem_user_target": 10
+    },
+    "东莞市": {
+      "good_review_target": 15,
+      "redeem_amount_target": 1000,
+      "redeem_user_target": 10
+    }
+  },
+  "special_overrides": [
+    {
+      "city": "东莞市",
+      "name_keywords": ["莞城", "虎门", "长安", "万江"],
+      "good_review_target": 20
+    }
+  ]
+}

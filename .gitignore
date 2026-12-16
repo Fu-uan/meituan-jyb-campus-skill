@@ -16,6 +16,7 @@ ranking_analysis/shops.json
 */reports/
 ranking_analysis/reports/
 tuiguangtong/shop_mapping.json
+可爬取数据汇总_匹配官方导出/
 data/exports/*
 !data/exports/.gitkeep
 data/raw/*
