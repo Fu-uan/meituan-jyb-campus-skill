@@ -1,4 +1,7 @@
-requests>=2.31.0
+# 美团经营宝多校区数据采集核心依赖
+requests>=2.25.0
 openpyxl>=3.1.0
+
+# 首次扫码登录 / 登录态续期
 playwright>=1.40.0
-playwright-stealth>=2.0.0
+playwright-stealth>=1.0.6
