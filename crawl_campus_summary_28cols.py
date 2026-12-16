@@ -178,7 +178,7 @@ class CampusSummary28Crawler:
             except Exception as e:
                 last_err = e
             if attempt < retries - 1:
-                time.sleep(0.8 + random.uniform(0.2, 0.6))
+                time.sleep(random.uniform(2.0, 4.0))
         raise last_err
 
     def fetch_star(self, shop_id: str, date_range: str) -> Tuple[Optional[float], Optional[float]]:
@@ -213,48 +213,63 @@ class CampusSummary28Crawler:
             "累计评价数": _to_num(kv.get("累计评价数"), as_int=True) or 0,
         }
 
-    def fetch_trade_redeem_map(self, shop_ids: List[str], date_range: str) -> Dict[str, Dict[str, float]]:
-        """批量拉取选定区间的门店核销金额与核销人数（每次最多 50 家）。"""
+    def fetch_trade_redeem_map(self, shop_ids: List[str], date_range: str, batch_size: int = 10) -> Dict[str, Dict[str, float]]:
+        """批量拉取选定区间的门店核销金额与核销人数（每批最多 10 家，失败自动二分拆批重试）。"""
         result: Dict[str, Dict[str, float]] = defaultdict(lambda: {"amount": 0.0, "users": 0})
-        batch_size = 50
+
+        def _fetch_batch(batch: List[str]):
+            if not batch:
+                return
+            try:
+                data = self._adviser_get({
+                    "pageType": "v5Trade",
+                    "componentId": "shopTradeShopRankDownload",
+                    "date": date_range,
+                    "shopIds": ",".join(batch),
+                    "prdIds": PRD_ALL,
+                })
+                file_url = (((data.get("data") or [{}])[0].get("body")) or {}).get("fileUrl")
+                if not file_url:
+                    raise RuntimeError("shopTradeShopRankDownload 未返回 fileUrl")
+                xb = self.sess.get(file_url, timeout=30).content
+                wb = load_workbook(io.BytesIO(xb), data_only=True)
+                ws = wb.worksheets[0]
+                rows = list(ws.iter_rows(values_only=True))
+                if not rows:
+                    return
+                hdr = [str(h).strip() if h is not None else "" for h in rows[0]]
+                id_idx = next((idx for idx, h in enumerate(hdr) if "点评门店ID" in h or "点评门店id" in h), None)
+                amt_idx = next((idx for idx, h in enumerate(hdr) if h == "核销金额"), None)
+                usr_idx = next((idx for idx, h in enumerate(hdr) if h == "核销人数"), None)
+                if id_idx is None:
+                    return
+                for r in rows[1:]:
+                    if not r or r[id_idx] is None:
+                        continue
+                    sid = str(r[id_idx]).strip()
+                    if amt_idx is not None:
+                        v = _to_num(r[amt_idx])
+                        if isinstance(v, (int, float)):
+                            result[sid]["amount"] += float(v)
+                    if usr_idx is not None:
+                        u = _to_num(r[usr_idx], as_int=True)
+                        if isinstance(u, (int, float)):
+                            result[sid]["users"] += int(u)
+            except Exception as e:
+                if len(batch) > 1:
+                    mid = len(batch) // 2
+                    print(f"      核销批次({len(batch)}家)失败，自动二分拆批重试: {e}")
+                    time.sleep(1.0)
+                    _fetch_batch(batch[:mid])
+                    time.sleep(1.0)
+                    _fetch_batch(batch[mid:])
+                else:
+                    print(f"      [警告] 单店核销拉取失败 ({batch[0]}): {e}")
+
         for i in range(0, len(shop_ids), batch_size):
-            batch = shop_ids[i:i + batch_size]
-            data = self._adviser_get({
-                "pageType": "v5Trade",
-                "componentId": "shopTradeShopRankDownload",
-                "date": date_range,
-                "shopIds": ",".join(batch),
-                "prdIds": PRD_ALL,
-            })
-            file_url = (((data.get("data") or [{}])[0].get("body")) or {}).get("fileUrl")
-            if not file_url:
-                continue
-            xb = self.sess.get(file_url, timeout=30).content
-            wb = load_workbook(io.BytesIO(xb), data_only=True)
-            ws = wb.worksheets[0]
-            rows = list(ws.iter_rows(values_only=True))
-            if not rows:
-                continue
-            hdr = [str(h).strip() if h is not None else "" for h in rows[0]]
-            id_idx = next((idx for idx, h in enumerate(hdr) if "点评门店ID" in h or "点评门店id" in h), None)
-            amt_idx = next((idx for idx, h in enumerate(hdr) if h == "核销金额"), None)
-            usr_idx = next((idx for idx, h in enumerate(hdr) if h == "核销人数"), None)
-            if id_idx is None:
-                continue
-            for r in rows[1:]:
-                if not r or r[id_idx] is None:
-                    continue
-                sid = str(r[id_idx]).strip()
-                if amt_idx is not None:
-                    v = _to_num(r[amt_idx])
-                    if isinstance(v, (int, float)):
-                        result[sid]["amount"] += float(v)
-                if usr_idx is not None:
-                    u = _to_num(r[usr_idx], as_int=True)
-                    if isinstance(u, (int, float)):
-                        result[sid]["users"] += int(u)
+            _fetch_batch(shop_ids[i:i + batch_size])
             if i + batch_size < len(shop_ids):
-                time.sleep(0.5)
+                time.sleep(1.0 + random.uniform(0, 0.3))
 
         out = {}
         for sid, d in result.items():
@@ -412,7 +427,7 @@ class CampusSummary28Crawler:
         start_date: str,
         end_date: str,
         targets_cfg: Dict,
-        delay: float = 0.35,
+        delay: float = 1.0,
     ) -> Tuple[List[str], List[Dict]]:
         date_range = f"{start_date},{end_date}"
         columns = [
@@ -485,7 +500,7 @@ class CampusSummary28Crawler:
         print(f"      已获取 {len(trade_map)} 家门店交易核销数据")
 
         print(f"[3/5] 在线逐日抓取双端榜单 ({date_range})...")
-        latest_rank_map, rank_days_map = self.fetch_ranking_stats(target_ids, start_date, end_date, delay=0.35)
+        latest_rank_map, rank_days_map = self.fetch_ranking_stats(target_ids, start_date, end_date, delay=delay)
 
         print(f"[4/5] 逐店拉取星级、评价统计({date_range})与经营评分五大维度...")
         rows: List[Dict] = []
@@ -793,7 +808,7 @@ def main():
     parser.add_argument("--shops", default="all", help="门店点评ID（逗号分隔）或 all 表示账号下全部门店")
     parser.add_argument("--range", dest="date_range", default="2026-12-01,2026-12-10", help="统计区间 YYYY-MM-DD,YYYY-MM-DD")
     parser.add_argument("--targets", default=DEFAULT_TARGETS_CFG, help="指标配置文件路径")
-    parser.add_argument("--delay", type=float, default=0.35, help="每家门店请求间隔（秒），默认 0.35")
+    parser.add_argument("--delay", type=float, default=1.0, help="请求间隔（秒），默认 1.0")
     parser.add_argument("--out", default="", help="输出 Excel 路径")
     args = parser.parse_args()
 
