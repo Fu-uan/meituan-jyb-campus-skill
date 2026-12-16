@@ -186,7 +186,9 @@ def build(export_fp, out_fp, star_fp=None):
 
 
 if __name__ == "__main__":
-    src = sys.argv[1] if len(sys.argv) > 1 else r"D:\浏览器下载\经营评分门店详细数据-20261214153925141215912 (1).xlsx"
+    if len(sys.argv) < 2:
+        raise SystemExit("用法: python ranking_analysis/score_panel.py <官方导出经营评分门店详细数据.xlsx> [输出路径.xlsx]")
+    src = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "reports", "各校区经营评分_76校区_官方导出口径.xlsx")
     print(build(src, out))

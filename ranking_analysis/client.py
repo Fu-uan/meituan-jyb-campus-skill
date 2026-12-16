@@ -14,27 +14,17 @@
 """
 
 import os
+import sys
 import json
 import time
 
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
+
+from common.browser import ensure_playwright_node, launch_browser
+
 IMPORT_TIMEOUT = 35000
-
-
-def _ensure_node():
-    """本机 playwright 可能缺 driver/node.exe，指外部 Node 兜底。"""
-    try:
-        import playwright as _pw
-    except ImportError:
-        raise RuntimeError("未安装 playwright")
-    d = os.path.join(os.path.dirname(_pw.__file__), "driver")
-    if not os.path.exists(os.path.join(d, "node.exe")):
-        for cand in (
-            os.path.expandvars(r"%USERPROFILE%\.workbuddy\binaries\node\versions\22.22.2-6\node.exe"),
-            r"C:\Program Files\nodejs\node.exe",
-        ):
-            if os.path.exists(cand):
-                os.environ.setdefault("PLAYWRIGHT_NODEJS_PATH", cand)
-                break
 
 
 API = "https://e.dianping.com/gateway/adviser/data"
@@ -54,17 +44,12 @@ class RankingClient:
 
     # ---------- 会话 ----------
     def open(self):
-        _ensure_node()
+        ensure_playwright_node()
         from playwright.sync_api import sync_playwright
         if not os.path.exists(self.auth_file):
             raise RuntimeError("缺少登录态 auth/auth.json，请先跑 common/credentials.py")
         self._pw = sync_playwright().start()
-        try:
-            self._browser = self._pw.chromium.launch(
-                channel="msedge", headless=self.headless, args=["--start-maximized"]
-            )
-        except Exception:
-            self._browser = self._pw.chromium.launch(headless=self.headless)
+        self._browser = launch_browser(self._pw, headless=self.headless, maximize=True)
         ctx = self._browser.new_context(storage_state=self.auth_file, viewport=None)
         self._page = ctx.new_page()
         self._page.on(

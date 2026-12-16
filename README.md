@@ -19,7 +19,7 @@ meituan-jyb-campus-skill/
 │  └─ campus_targets.json          # 各城市/特殊校区月度考核指标配置
 ├─ business_score/                 # 经营评分（总分、等级、5 大维度与细项）采集客户端
 ├─ ranking_analysis/               # 经营参谋双端榜单采集模块
-├─ common/                         # 登录态与凭证管理（Edge 弹窗扫码）、公共样式
+├─ common/                         # 登录态与凭证管理（跨平台自动复用 Chrome/Edge/Chromium）、公共样式
 ├─ trade_analysis/                 # 交易分析实时采集客户端（含多店批量下载）
 ├─ star_rating/                    # 星级评分实时采集客户端
 ├─ review_statistics/              # 评价统计实时采集客户端
@@ -44,13 +44,13 @@ meituan-jyb-campus-skill/
 pip install -r requirements.txt
 ```
 
-### 2. 首次扫码登录（凭证仅保存在本机）
+### 2. 首次扫码登录（凭证仅保存在本机，支持 Windows / macOS）
 
-```powershell
-python common\credentials.py
+```bash
+python common/credentials.py
 ```
 
-弹出 Edge 窗口登录美团经营宝账号后，自动保存本地登录态至 `auth/auth.json` 与 `auth/credentials.json`（有效期内可重复使用，无需每次扫码）。
+自动唤起本机已安装的 Chrome 或 Edge 浏览器（未安装时自动使用内置 Chromium）登录美团经营宝账号后，自动保存本地登录态至 `auth/auth.json` 与 `auth/credentials.json`（有效期内可重复使用，无需每次扫码）。
 
 ### 3. 一键导出 28 列校区经营汇总 Excel
 

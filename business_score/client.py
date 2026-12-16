@@ -29,10 +29,12 @@ _PROJECT_ROOT = os.path.dirname(_CURRENT_DIR)
 
 
 def load_credentials():
-    """优先读取项目 auth/credentials.json，不存在时回退读取本机全局技能凭证。"""
+    """优先读取项目 auth/credentials.json，不存在时回退读取本机全局技能凭证（兼容 Windows 与 macOS）。"""
+    home = os.path.expanduser("~")
     candidates = [
         os.path.join(_PROJECT_ROOT, "auth", "credentials.json"),
-        os.path.expanduser(r"~\.workbuddy\skills\meituan-jyb-automation\auth\credentials.json"),
+        os.path.join(home, ".workbuddy", "skills", "meituan-jyb-campus-skill", "auth", "credentials.json"),
+        os.path.join(home, ".workbuddy", "skills", "meituan-jyb-automation", "auth", "credentials.json"),
     ]
     for fp in candidates:
         if os.path.exists(fp):

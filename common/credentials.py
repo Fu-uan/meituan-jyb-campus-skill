@@ -43,24 +43,19 @@ import json
 import time
 import re
 import os
+import sys
+
+# 获取项目根目录，确保直接运行 `python common/credentials.py` 时也能正常导入 common.*
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
+
+from common.browser import ensure_playwright_node, launch_browser
+
+ensure_playwright_node()
 from playwright.sync_api import sync_playwright
 from playwright_stealth import Stealth
 
-# 本机 playwright 安装不完整（缺 driver/node.exe），指定外部 Node 兜底。
-# 若 playwright 自带 node.exe 则无需此设置。
-try:
-    import playwright as _pw
-    _pw_driver = os.path.join(os.path.dirname(_pw.__file__), "driver")
-    if not os.path.exists(os.path.join(_pw_driver, "node.exe")):
-        _node = os.path.expandvars(r"%USERPROFILE%\.workbuddy\binaries\node\versions\22.22.2-6\node.exe")
-        if os.path.exists(_node):
-            os.environ.setdefault("PLAYWRIGHT_NODEJS_PATH", _node)
-except ImportError:
-    pass
-
-
-# 获取项目根目录（meituan/）
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CREDENTIALS_FILE = os.path.join(_PROJECT_ROOT, "auth", "credentials.json")
 AUTH_STATE_FILE = os.path.join(_PROJECT_ROOT, "auth", "auth.json")
 
@@ -109,17 +104,13 @@ def fetch_credentials():
             - need_relogin: 是否需要重新登录（登录态过期时）
     """
     use_existing_auth = os.path.exists(AUTH_STATE_FILE)
+    headless = os.environ.get("HEADLESS", "").strip().lower() in ("1", "true", "yes")
 
+    ensure_playwright_node()
     with sync_playwright() as p:
-        # 优先用系统 Edge；未安装时回退到 Playwright 自带 Chromium。
-        # 窗口最大化 + no_viewport：登录页较宽，固定 1280x720 会让输入框
-        # 溢出到视口右侧导致点不到，必须用真实屏幕尺寸。
-        try:
-            browser = p.chromium.launch(channel="msedge", headless=False, args=["--start-maximized"])
-            print("使用浏览器: Microsoft Edge（最大化窗口）")
-        except Exception:
-            browser = p.chromium.launch(headless=False, args=["--start-maximized"])
-            print("使用浏览器: Playwright Chromium（未检测到 Edge，最大化窗口）")
+        # 按系统自动优先复用本机已安装的 Chrome / Edge，未安装时回退内置 Chromium。
+        # 大窗口 + no_viewport：登录页较宽，固定 1280x720 会让输入框溢出到右侧导致点不到。
+        browser = launch_browser(p, headless=headless, maximize=True)
 
         if use_existing_auth:
             print("检测到已保存的登录态，正在加载...")

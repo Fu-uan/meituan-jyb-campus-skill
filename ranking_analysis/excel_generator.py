@@ -2,8 +2,8 @@
 """榜单分析 Excel 生成器。
 
 用法：
-    D:\\Python\\python.exe ranking_analysis/excel_generator.py
-    D:\\Python\\python.exe ranking_analysis/excel_generator.py 1449960292 2026-12-07 2026-12-13
+    python ranking_analysis/excel_generator.py
+    python ranking_analysis/excel_generator.py 1449960292 2026-12-07 2026-12-13
 
 不带参数时读 config/main_config.json 的门店列表与日期范围（取第一家门店）。
 输出：ranking_analysis/reports/榜单分析_<门店名>_<shopId>_<起>_<止>.xlsx

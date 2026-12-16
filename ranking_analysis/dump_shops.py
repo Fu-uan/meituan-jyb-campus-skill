@@ -12,33 +12,19 @@ import urllib.parse
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from common.browser import ensure_playwright_node, launch_browser
+
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reports", "shops_raw_v2.json")
 
 
-def ensure_node():
-    try:
-        import playwright as _pw
-    except ImportError:
-        raise RuntimeError("未安装 playwright")
-    d = os.path.join(os.path.dirname(_pw.__file__), "driver")
-    if not os.path.exists(os.path.join(d, "node.exe")):
-        for cand in (
-            os.path.expandvars(r"%USERPROFILE%\.workbuddy\binaries\node\versions\22.22.2-6\node.exe"),
-            r"C:\Program Files\nodejs\node.exe",
-        ):
-            if os.path.exists(cand):
-                os.environ.setdefault("PLAYWRIGHT_NODEJS_PATH", cand)
-                break
-
-
 def main():
-    ensure_node()
+    ensure_playwright_node()
     from playwright.sync_api import sync_playwright
 
     auth = os.path.join(ROOT, "auth", "auth.json")
     sig_holder = []
     with sync_playwright() as p:
-        b = p.chromium.launch(channel="msedge", headless=False, args=["--start-maximized"])
+        b = launch_browser(p, headless=False, maximize=True)
         ctx = b.new_context(storage_state=auth, viewport=None)
         pg = ctx.new_page()
 

@@ -4,19 +4,20 @@
 
 用法: python common/fetch_mtgsig.py
 """
-import os, re, json, time
-import playwright as _pw
-from playwright.sync_api import sync_playwright
+import os, re, json, time, sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+from common.browser import ensure_playwright_node, launch_browser
+
+ensure_playwright_node()
+from playwright.sync_api import sync_playwright
+
 AUTH = os.path.join(_ROOT, "auth", "auth.json")
 CRED = os.path.join(_ROOT, "auth", "credentials.json")
 REPORT_URL = "https://e.dianping.com/shopdiy-node/report"
-
-# 本机 playwright 缺 driver/node.exe 时用外部 node 兜底
-_d = os.path.join(os.path.dirname(_pw.__file__), "driver")
-if not os.path.exists(os.path.join(_d, "node.exe")):
-    os.environ.setdefault("PLAYWRIGHT_NODEJS_PATH", os.path.expandvars(r"%USERPROFILE%\.workbuddy\binaries\node\versions\22.22.2-6\node.exe"))
 
 
 def save_mtgsig(sig):
@@ -48,7 +49,7 @@ def main():
                 print(f"[捕获] {url[:70]}... -> mtgsig 长度 {len(m.group(1))}")
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="msedge", headless=False, args=["--start-maximized"])
+        browser = launch_browser(p, headless=False, maximize=True)
         ctx = browser.new_context(storage_state=AUTH, no_viewport=True)
         page = ctx.new_page()
         page.on("request", on_request)
@@ -72,7 +73,7 @@ def main():
                     pass
         # 仍未抓到则让用户手动刷新
         if not captured:
-            print("\n请在打开的 Edge 窗口里手动刷新报表页 (F5)，等待最多 30 秒...")
+            print("\n请在打开的浏览器窗口里手动刷新报表页 (Windows 按 F5 / Mac 按 Cmd+R)，等待最多 30 秒...")
             deadline = time.time() + 30
             while time.time() < deadline and not captured:
                 page.wait_for_timeout(1000)
