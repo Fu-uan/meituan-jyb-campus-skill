@@ -35,7 +35,12 @@ ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
-from business_score.client import BusinessScoreClient, load_credentials
+from business_score.client import BusinessScoreClient, load_credentials as _fallback_load_credentials
+from common.credentials import (
+    list_available_accounts,
+    load_credentials as load_account_credentials,
+    normalize_account_name,
+)
 
 ADVISER_URL = "https://e.dianping.com/gateway/adviser/data"
 PRD_ALL = "1,2,3,4,5,6,11,12,13,14,15,16,17,18,19,20"
@@ -134,12 +139,17 @@ def resolve_shop_targets(cfg: Dict, city: str, shop_name: str) -> Tuple[int, int
 class CampusSummary28Crawler:
     """28 列校区经营汇总表（纯在线接口采集器）"""
 
-    def __init__(self, cookie: str = "", mtgsig: str = ""):
-        c, s = load_credentials()
+    def __init__(self, cookie: str = "", mtgsig: str = "", account: str = "本部"):
+        self.account = normalize_account_name(account)
+        c, s = load_account_credentials(self.account)
+        if (not c or not s) and self.account == "本部":
+            c, s = _fallback_load_credentials()
         self.cookie = cookie or c
         self.mtgsig = mtgsig or s
         if not self.cookie or not self.mtgsig:
-            raise RuntimeError("未找到有效登录凭证（cookie / mtgsig），请先运行 python common/credentials.py 登录")
+            raise RuntimeError(
+                f"账号「{self.account}」尚未登录或凭证无效，请先运行 python common/credentials.py --account {self.account} 扫码登录"
+            )
 
         self.score_client = BusinessScoreClient(cookie=self.cookie, mtgsig=self.mtgsig)
         self.score_client.session.trust_env = False
@@ -557,7 +567,7 @@ class CampusSummary28Crawler:
                 time.sleep(delay + random.uniform(0, 0.15))
 
         # 按城市顺序 + 经营评分总分降序排列
-        city_order = ["深圳市", "东莞市", "佛山市", "中山市", "珠海市", "江门市"]
+        city_order = ["深圳市", "广州市", "东莞市", "佛山市", "中山市", "珠海市", "江门市"]
         rows.sort(
             key=lambda x: (
                 city_order.index(x["门店城市"]) if x["门店城市"] in city_order else 99,
@@ -566,6 +576,71 @@ class CampusSummary28Crawler:
             )
         )
         return columns, rows
+
+
+def _resolve_target_accounts(accounts_spec: str) -> List[str]:
+    """解析 --accounts 参数（all / 本部 / 广分 / 本部,广分）。"""
+    spec = (accounts_spec or "all").strip()
+    avail = list_available_accounts()
+    if spec.lower() in ("all", "*", "全部", "双账号", "合并"):
+        if avail:
+            return avail
+        # 兜底：检查全局旧凭证（本部）
+        c, s = _fallback_load_credentials()
+        if c and s:
+            return ["本部"]
+        raise RuntimeError("未找到任何已登录账号凭证，请先运行 python common/credentials.py --account 本部 登录")
+
+    requested = []
+    for tok in re.split(r"[,，\s;；+＋]+", spec):
+        if tok.strip():
+            acc = normalize_account_name(tok.strip())
+            if acc not in requested:
+                requested.append(acc)
+
+    # 若请求多个账号但其中部分未登录：仅跳过未登录账号并提示，保证已登录账号不受影响；
+    # 若显式只请求 1 个未登录账号，则直接报错提示登录。
+    valid = []
+    missing = []
+    for acc in requested:
+        c, s = load_account_credentials(acc)
+        if (not c or not s) and acc == "本部":
+            c, s = _fallback_load_credentials()
+        if c and s:
+            valid.append(acc)
+        else:
+            missing.append(acc)
+
+    if not valid:
+        raise RuntimeError(
+            f"指定账号 {', '.join(missing)} 尚未登录，请先运行 python common/credentials.py --account {missing[0]} 扫码登录"
+        )
+    if missing:
+        print(f"[提示] 以下账号尚未登录，本次将自动跳过（不影响已登录账号）：{', '.join(missing)}")
+    return valid
+
+
+def _merge_account_rows(all_rows: List[Dict]) -> List[Dict]:
+    """按点评门店ID去重并按城市顺序 + 经营评分降序排列。"""
+    deduped = []
+    seen_ids = set()
+    for r in all_rows:
+        sid = str(r.get("点评门店ID") or "").strip()
+        if sid and sid in seen_ids:
+            continue
+        if sid:
+            seen_ids.add(sid)
+        deduped.append(r)
+
+    city_order = ["深圳市", "广州市", "东莞市", "佛山市", "中山市", "珠海市", "江门市"]
+    deduped.sort(
+        key=lambda x: (
+            city_order.index(x["门店城市"]) if x["门店城市"] in city_order else 99,
+            x["门店城市"],
+            -(x["经营评分总分"] or 0),
+        )
+    )
+    return deduped
 
 
 def _write_sheet_with_city_summary(
@@ -804,8 +879,9 @@ def export_excel_with_city_summary(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="美团经营宝 · 28 列校区经营汇总表一键在线抓取工具")
-    parser.add_argument("--shops", default="all", help="门店点评ID（逗号分隔）或 all 表示账号下全部门店")
+    parser = argparse.ArgumentParser(description="美团经营宝 · 28 列校区经营汇总表一键在线抓取工具（支持单/双账号合并）")
+    parser.add_argument("--accounts", default="all", help="账号范围：all（全部已登录账号合并）/ 本部 / 广分 / 本部,广分")
+    parser.add_argument("--shops", default="all", help="门店点评ID/中文店名/城市（逗号分隔）或 all 表示账号下全部门店")
     parser.add_argument("--range", dest="date_range", default="2026-12-01,2026-12-10", help="统计区间 YYYY-MM-DD,YYYY-MM-DD")
     parser.add_argument("--targets", default=DEFAULT_TARGETS_CFG, help="指标配置文件路径")
     parser.add_argument("--delay", type=float, default=1.0, help="请求间隔（秒），默认 1.0")
@@ -822,7 +898,9 @@ def main():
     )
 
     targets_cfg = load_targets_config(args.targets)
-    crawler = CampusSummary28Crawler()
+    accounts = _resolve_target_accounts(args.accounts)
+    print(f"本次参与采集账号：{', '.join(accounts)}")
+
     segments = _split_natural_months(start_date, end_date)
     is_single_month = len(segments) == 1
 
@@ -832,16 +910,35 @@ def main():
         sheet_title = "校区经营汇总" if is_single_month else seg_name
         if not is_single_month:
             print(f"\n=== 跨月自动拆分：正在抓取 {sheet_title} ({seg_start} ~ {seg_end}) ===")
-        columns, rows = crawler.crawl(
-            shops=args.shops,
-            start_date=seg_start,
-            end_date=seg_end,
-            targets_cfg=targets_cfg,
-            delay=args.delay,
-        )
-        sheets_data.append((sheet_title, rows, f"{seg_start},{seg_end}"))
 
-    print(f"[5/5] 导出 Excel（共 {len(sheets_data)} 个 Sheet，含同表城市汇总）-> {out_path}")
+        seg_rows: List[Dict] = []
+        for acc in accounts:
+            print(f"\n--- 正在采集账号：{acc} ---")
+            crawler = CampusSummary28Crawler(account=acc)
+            try:
+                cols, acc_rows = crawler.crawl(
+                    shops=args.shops,
+                    start_date=seg_start,
+                    end_date=seg_end,
+                    targets_cfg=targets_cfg,
+                    delay=args.delay,
+                )
+                columns = cols
+                seg_rows.extend(acc_rows)
+            except RuntimeError as e:
+                # 多账号按门店关键词过滤时，某个账号下无匹配门店属正常情况，继续采集下一个账号
+                if len(accounts) > 1 and "未在账号门店列表中匹配到任何门店" in str(e):
+                    print(f"      账号「{acc}」下无匹配门店，跳过。")
+                    continue
+                raise
+
+        if not seg_rows:
+            raise RuntimeError(f"在账号 {', '.join(accounts)} 下均未匹配到任何门店，请检查门店关键词：{args.shops}")
+
+        merged_rows = _merge_account_rows(seg_rows)
+        sheets_data.append((sheet_title, merged_rows, f"{seg_start},{seg_end}"))
+
+    print(f"\n[5/5] 导出 Excel（共 {len(sheets_data)} 个 Sheet，含同表城市汇总）-> {out_path}")
     export_excel_with_city_summary(columns, sheets_data, out_path)
     print("完成！")
 

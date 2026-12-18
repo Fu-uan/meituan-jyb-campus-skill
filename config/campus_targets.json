@@ -11,6 +11,11 @@
       "redeem_amount_target": 1000,
       "redeem_user_target": 24
     },
+    "广州市": {
+      "good_review_target": 10,
+      "redeem_amount_target": 1000,
+      "redeem_user_target": 10
+    },
     "佛山市": {
       "good_review_target": 10,
       "redeem_amount_target": 1000,
